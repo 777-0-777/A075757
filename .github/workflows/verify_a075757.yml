@@ -1,0 +1,32 @@
+name: Verify A075757 (1..600)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PARI/GP, GMP, MPFR, MPC, FLINT and CM (ECPP)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pari-gp python3-gmpy2 build-essential wget libgmp-dev libmpfr-dev libmpc-dev libflint-dev
+          wget https://multiprecision.org
+          tar -xzf cm-0.4.3.tar.gz
+          cd cm-0.4.3
+          ./configure
+          make -j4
+          sudo make install
+
+      - name: Run full verification
+        run: python3 verify_full_A075757.py
+
+      - name: Upload ECPP certificates
+        uses: actions/upload-artifact@v4
+        with:
+          name: ecpp-certificates-A075757
+          path: ecpp_certs_A075757/
