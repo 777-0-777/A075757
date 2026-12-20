@@ -11,20 +11,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install PARI/GP and CM 0.4.4 (fast, no texlive)
+      - name: Install PARI/GP and CM 0.4.4 (fast, with libpari-dev)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pari-gp build-essential wget ca-certificates \
+          sudo apt-get install -y --no-install-recommends pari-gp libpari-dev build-essential wget ca-certificates \
             libgmp-dev libmpfr-dev libmpc-dev libflint-dev openmpi-bin libopenmpi-dev
 
-          wget -q https://www.multiprecision.org/downloads/mpfrcx-0.6.3.tar.gz
+          MPFRCX_URL="https://www.multiprecision.org/downloads/mpfrcx-0.6.3.tar.gz"
+          wget -q "$MPFRCX_URL"
           tar -xzf mpfrcx-0.6.3.tar.gz
           cd mpfrcx-0.6.3 && ./configure && make -j4 && sudo make install && cd ..
 
-          wget -q https://www.multiprecision.org/downloads/cm-0.4.4.tar.gz
+          CM_URL="https://www.multiprecision.org/downloads/cm-0.4.4.tar.gz"
+          wget -q "$CM_URL"
           tar -xzf cm-0.4.4.tar.gz
           cd cm-0.4.4 && ./configure --enable-mpi && make -j4 && sudo make install && cd ..
           sudo ldconfig
+          which ecpp-mpi
 
       - name: Verify all terms 1..600 and generate ECPP certificates
         run: |
