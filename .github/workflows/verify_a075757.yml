@@ -11,16 +11,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install PARI/GP, GMP, MPFR, MPC, FLINT and CM (ECPP)
+      - name: Install PARI/GP, dependencies and CM 0.4.4 (fastECPP)
         run: |
           sudo apt-get update
-          sudo apt-get install -y pari-gp python3-gmpy2 build-essential wget libgmp-dev libmpfr-dev libmpc-dev libflint-dev
-          wget https://www.multiprecision.org
-          tar -xzf cm-0.4.3.tar.gz
-          cd cm-0.4.3
-          ./configure
-          make -j4
-          sudo make install
+          sudo apt-get install -y pari-gp libpari-dev python3-gmpy2 build-essential wget \
+            libgmp-dev libmpfr-dev libmpc-dev libflint-dev openmpi-bin libopenmpi-dev
+
+          MPFRCX_URL="https://www.multiprecision.org/downloads/mpfrcx-0.6.3.tar.gz"
+          wget "$MPFRCX_URL"
+          tar -xzf mpfrcx-0.6.3.tar.gz
+          cd mpfrcx-0.6.3 && ./configure && make -j4 && sudo make install && cd ..
+
+          CM_URL="https://www.multiprecision.org/downloads/cm-0.4.4.tar.gz"
+          wget "$CM_URL"
+          tar -xzf cm-0.4.4.tar.gz
+          cd cm-0.4.4 && ./configure --enable-mpi && make -j4 && sudo make install && cd ..
+          sudo ldconfig
 
       - name: Run full verification
         run: python3 verify_full_A075757.py
