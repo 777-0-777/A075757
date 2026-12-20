@@ -1,0 +1,79 @@
+name: cm-ecpp-757
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: "n"
+        default: "240"
+      a:
+        description: "a(n)"
+        default: "59"
+jobs:
+  ecpp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: restore checkpoints
+        uses: actions/cache/restore@v4
+        with:
+          path: ckpt
+          key: ckpt757-${{ inputs.n }}-${{ github.run_id }}
+          restore-keys: ckpt757-${{ inputs.n }}-
+
+      - name: install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libgmp-dev libmpfr-dev libmpc-dev libpari-dev pari-gp openmpi-bin libopenmpi-dev
+
+      - name: build MPFRCX and CM
+        run: |
+          wget -q https://www.multiprecision.org/downloads/mpfrcx-0.6.3.tar.gz
+          tar xzf mpfrcx-0.6.3.tar.gz
+          (cd mpfrcx-0.6.3 && ./configure && make -j4 && sudo make install)
+          sudo ldconfig
+          wget -q https://www.multiprecision.org/downloads/cm-0.4.4.tar.gz
+          tar xzf cm-0.4.4.tar.gz
+          (cd cm-0.4.4 && ./configure --enable-mpi && make -j4 && sudo make install)
+          sudo ldconfig
+          which ecpp ecpp-mpi ecpp-check
+
+      - name: run ecpp (stops itself before the 6 h limit; progress is checkpointed)
+        run: |
+          mkdir -p ckpt
+          echo "checkpoint files before run:"; ls -la ckpt
+          date
+          timeout 19200 mpirun --oversubscribe -np 5 ecpp-mpi -n '${{ inputs.n }}!+${{ inputs.a }}!+1' -t -v -f ckpt/cert757_${{ inputs.n }} || true
+          date
+          echo "checkpoint files after run:"; ls -la ckpt
+          echo "progress (number of lines per checkpoint file):"; wc -l ckpt/* || true
+
+      - name: save checkpoints
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ckpt
+          key: ckpt757-${{ inputs.n }}-${{ github.run_id }}
+
+      - name: upload final certificate (downloadable from the run page)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cert757-${{ inputs.n }}
+          path: |
+            ckpt/cert757_${{ inputs.n }}
+            ckpt/cert757_${{ inputs.n }}.primo
+          if-no-files-found: ignore
+
+      - name: verify certificate (if finished)
+        run: |
+          f=ckpt/cert757_${{ inputs.n }}
+          if [ -f "$f" ]; then
+            echo "certificate file found:"; ls -la "$f"
+            ecpp-check -f "$f" || true
+            printf 'default(parisizemax, "8G")\ndefault(threadsizemax, "2G")\ndefault(nbthreads, 4)\nc = read("%s");\nprint("primecertisvalid: ", primecertisvalid(c));\nprint("certificate is for ${{ inputs.n }}! + ${{ inputs.a }}! + 1 : ", c[1][1] == ${{ inputs.n }}! + ${{ inputs.a }}! + 1);\nprint("certificate is for N = ", #digits(c[1][1]), " digits")\n' "$f" > verify.gp
+            gp -q verify.gp < /dev/null || true
+          else
+            echo "no final certificate yet; run the workflow again with the same inputs to continue"
+          fi
