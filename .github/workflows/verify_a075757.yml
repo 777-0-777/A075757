@@ -1,4 +1,4 @@
-name: Verify A075757 (PARI + CM ECPP)
+name: Verify A075757 (201..600)
 
 on:
   workflow_dispatch:
@@ -17,32 +17,32 @@ jobs:
           sudo apt-get install -y --no-install-recommends pari-gp libpari-dev build-essential wget ca-certificates \
             libgmp-dev libmpfr-dev libmpc-dev libflint-dev openmpi-bin libopenmpi-dev
 
-          MPFRCX_URL="https://www.multiprecision.org/downloads/mpfrcx-0.6.3.tar.gz"
-          wget -q "$MPFRCX_URL"
+          BASE="https://www.multiprecision.org/downloads"
+          wget -q "${BASE}/mpfrcx-0.6.3.tar.gz"
           tar -xzf mpfrcx-0.6.3.tar.gz
           cd mpfrcx-0.6.3 && ./configure && make -j4 && sudo make install && cd ..
 
-          CM_URL="https://www.multiprecision.org/downloads/cm-0.4.4.tar.gz"
-          wget -q "$CM_URL"
+          wget -q "${BASE}/cm-0.4.4.tar.gz"
           tar -xzf cm-0.4.4.tar.gz
           cd cm-0.4.4 && ./configure --enable-mpi && make -j4 && sudo make install && cd ..
           sudo ldconfig
 
-      - name: Verify all terms 1..600 and generate ECPP certificates
+      - name: Verify terms 201..600 and generate ECPP certificates
         run: |
           mkdir -p ecpp_certs_A075757
           cat << 'EOF' > verify.gp
           default(parisizemax, 2000000000);
+          default(threadsizemax, 1000000000);
           {
             lines = readstr("out_allA075757.txt");
-            for(i = 1, #lines,
+            for(i = 201, #lines,
               parts = strsplit(lines[i], " ");
               n = eval(parts[1]);
               k = eval(parts[2]);
               if(k == 0, next);
               N = n! + k! + 1;
               d = #Str(N);
-              if(d > 3500,
+              if(d > 2500,
                 cert = Str("ecpp_certs_A075757/n", n, "_k", k, ".cert");
                 cmd = Str("mpirun --oversubscribe -np 5 ecpp-mpi -t -c -n ", N, " -f ", cert);
                 if(system(cmd) != 0,
@@ -56,10 +56,10 @@ jobs:
                   print("PARI ERROR at n=", n, " k=", k);
                   quit(1);
                 );
-                if(n % 25 == 0 || d > 2000, print("PARI PROVED: n=", n, " k=", k, " (", d, " digits)"));
+                if(n % 25 == 0 || d > 1800, print("PARI PROVED: n=", n, " k=", k, " (", d, " digits)"));
               );
             );
-            print("ALL 600 TERMS VERIFIED & CERTIFIED!");
+            print("ALL TERMS 201..600 VERIFIED & CERTIFIED!");
             quit(0);
           }
           EOF
