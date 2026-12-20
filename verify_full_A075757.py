@@ -1,5 +1,4 @@
 import os, subprocess
-from concurrent.futures import ProcessPoolExecutor
 from gmpy2 import mpz
 
 IN_FILE = "out_allA075757.txt"
@@ -33,36 +32,27 @@ for n in sorted(data):
     else:
         pari_tasks.append((n, k, s))
 
-print(f"PARI/GP tasks (<= {MIN_ECPP_DIGITS} digits): {len(pari_tasks)}")
-print(f"CM ECPP tasks (> {MIN_ECPP_DIGITS} digits): {len(ecpp_tasks)}")
+print(f"PARI/GP tasks (<= {MIN_ECPP_DIGITS} digits): {len(pari_tasks)}", flush=True)
+print(f"CM ECPP tasks (> {MIN_ECPP_DIGITS} digits): {len(ecpp_tasks)}", flush=True)
 
-# 1. Перевірка малих/середніх через PARI/GP isprime()
 gp_script = "check_pari.gp"
 with open(gp_script, "w") as gp:
-    gp.write("{\n")
+    gp.write("default(parisizemax, 2000000000);\n{\n")
     for n, k, s in pari_tasks:
         gp.write(f'  if(!isprime({s}), print("PARI ERROR at n={n} k={k}"); quit(1));\n')
     gp.write('  print("ALL PARI/GP PROOFS OK!");\n  quit(0);\n}\n')
 
 subprocess.run(["gp", "-q", gp_script], check=True)
 
-# 2. Паралельна ECPP-сертифікація великих чисел через CM
-def prove_ecpp(item):
-    n, k, s = item
-    num_file = os.path.join(CERT_DIR, f"n{n}_k{k}.txt")
+for n, k, s in ecpp_tasks:
     cert_file = os.path.join(CERT_DIR, f"n{n}_k{k}.cert")
-    with open(num_file, "w") as f:
-        f.write(s + "\n")
-    # Запуск CM у багатопотоковому режимі (4 потоки) та верифікація сертифіката
-    res = subprocess.run(
-        ["cm", "-i", num_file, "-o", cert_file, "-t", "4"],
-        capture_output=True, text=True
-    )
+    cmd = ["mpirun", "--oversubscribe", "-np", "4", "ecpp-mpi", "-t", "-c", "-n", s, "-f", cert_file]
+    res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0 or not os.path.exists(cert_file):
-        raise RuntimeError(f"CM failed at n={n}, k={k}: {res.stderr}")
-    return f"ECPP OK: n={n}, k={k} ({len(s)} digits)"
+        raise RuntimeError(f"ECPP failed at n={n}, k={k}:\n{res.stdout}\n{res.stderr}")
+    for ext in (".cert1", ".cert2"):
+        if os.path.exists(cert_file + ext):
+            os.remove(cert_file + ext)
+    print(f"ECPP OK & VERIFIED: n={n}, k={k} ({len(s)} digits)", flush=True)
 
-for item in ecpp_tasks:
-    print(prove_ecpp(item), flush=True)
-
-print("100% VERIFICATION COMPLETE!")
+print("100% VERIFICATION COMPLETE!", flush=True)
